@@ -33,7 +33,7 @@ Usage:
   python3 theirstack_jobs.py credits
 
 Environment:
-  THEIRSTACK_API_KEY - required. https://app.theirstack.com/settings/api
+  THEIRSTACK_API_KEY - required except for preview-titles. https://app.theirstack.com/settings/api
 """
 
 from __future__ import annotations
@@ -48,7 +48,7 @@ import re
 import sys
 import time
 from urllib.error import HTTPError, URLError
-from urllib.parse import urlparse
+from urllib.parse import urlencode, urlparse
 from urllib.request import Request, urlopen
 
 BASE_URL = "https://api.theirstack.com"
@@ -138,6 +138,43 @@ def normalize_domain(value: str) -> str:
 
 def _split(arg: str | None) -> list[str]:
     return [part.strip() for part in (arg or "").split(",") if part.strip()]
+
+
+def preview_titles(args) -> None:
+    """Test keywords and employer names locally on the public US sample."""
+    terms = _split(args.title)
+    if not terms:
+        sys.exit("Provide at least one title keyword")
+    company = (args.company or "").strip().casefold()
+    matches = []
+    params = {"limit": "100"}
+    seen = set()
+    while True:
+        url = "https://api.thejobsapi.com/v1/demo/jobs?" + urlencode(params)
+        try:
+            with urlopen(url, timeout=20) as response:
+                page = json.load(response)
+        except (OSError, ValueError) as exc:
+            sys.exit(f"Could not read the US jobs sample: {exc}")
+        before = len(seen)
+        for job in page["jobs"]:
+            if job["id"] in seen:
+                continue
+            seen.add(job["id"])
+            employer = job.get("organization") or ""
+            if company and employer.strip().casefold() != company:
+                continue
+            hits = [term for term in terms if term.casefold() in job["title"].casefold()]
+            if hits:
+                matches.append({"terms": hits, "company": employer, "title": job["title"],
+                                "date_posted": job.get("posted_at"), "url": job["url"]})
+        cursor = page.get("next_cursor")
+        if not cursor or len(seen) >= page["sample"]["size"]:
+            break
+        if len(seen) == before:
+            sys.exit("US jobs sample pagination stalled")
+        params["cursor"] = cursor
+    print(json.dumps({"sampled": len(seen), "matched": len(matches), "examples": matches[:10]}, indent=2))
 
 
 def build_filters(args) -> dict:
@@ -638,6 +675,10 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="TheirStack open-req hiring signals")
     sub = parser.add_subparsers(dest="command")
 
+    p_preview = sub.add_parser("preview-titles", help="try keywords locally on a free US job sample")
+    p_preview.add_argument("--title", required=True, help="comma-separated title keywords")
+    p_preview.add_argument("--company", help="exact employer name, ignoring case")
+
     p_count = sub.add_parser("count", help="free count of matching jobs/companies")
     p_count.add_argument("--domains")
     p_count.add_argument("--records", help="upstream records.jsonl to read domains from")
@@ -664,7 +705,9 @@ def main() -> None:
     sub.add_parser("credits", help="API credit balance")
 
     args = parser.parse_args()
-    if args.command == "count":
+    if args.command == "preview-titles":
+        preview_titles(args)
+    elif args.command == "count":
         run_count(args)
     elif args.command == "check":
         run_check(args)
