@@ -34,7 +34,7 @@ this one covers what's open right now.
 
 ## Prerequisites
 
-- `THEIRSTACK_API_KEY` in env or `.env` - get one at
+- `THEIRSTACK_API_KEY` in env or `.env` (except for `preview-titles`) - get one at
   [app.theirstack.com/settings/api](https://app.theirstack.com/settings/api)
 - No Python packages required (stdlib only; `python-dotenv` is optional - the
   script falls back to reading `.env` itself)
@@ -119,6 +119,25 @@ from what the client's offer makes relevant:
 Interpretation stays downstream: multiple same-department reqs = team
 buildout, a single senior req = strategy change, one junior backfill = weak
 signal. 05-signal-builder scores this; this skill only gathers the facts.
+
+### Optional title preview
+
+When asked to try keywords on sample jobs, run:
+
+```bash
+python3 scripts/theirstack_jobs.py preview-titles --title "Engineer,CTO"
+```
+
+This reads a free sample of 500 US jobs from The [Jobs API](https://thejobsapi.com/),
+refreshed daily at midnight UTC. No credentials or credits are needed.
+It tests case-insensitive substrings locally and prints up to ten examples
+with the matching terms, posting dates and links. Add `--company "Example Inc"`
+to narrow the examples by exact employer name, ignoring case.
+
+Use this to spot noisy terms before sizing a query. Sample matches cannot
+verify domains, identify hiring teams or estimate TheirStack coverage.
+Keep them out of chain records. Use `count` for sizing and `check` for
+domain evidence, with the usual credit approval.
 
 ## Output contract
 
